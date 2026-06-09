@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pain Index Calculator — Predictive Value of a Diagnostic AI Model</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --card: #ffffff;
+    --ink: #1d2733;
+    --muted: #5b6b7d;
+    --line: #dde4ec;
+    --accent: #1763b6;
+    --accent-soft: #e8f1fb;
+    --good: #1d8f5e;
+    --good-soft: #e4f5ed;
+    --bad: #c2453b;
+    --bad-soft: #fbe9e7;
+    --warn: #b9810b;
+    --warn-soft: #fbf3e0;
+    --radius: 12px;
+    --shadow: 0 1px 3px rgba(20,40,70,.08), 0 6px 24px rgba(20,40,70,.05);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  header.page {
+    background: linear-gradient(135deg, #11243d, #1763b6);
+    color: #fff;
+    padding: 28px 20px;
+  }
+  header.page .wrap { max-width: 1080px; margin: 0 auto; }
+  header.page h1 { margin: 0 0 6px; font-size: 1.6rem; letter-spacing: -.2px; }
+  header.page p { margin: 0; opacity: .92; max-width: 760px; font-size: .98rem; }
+  main { max-width: 1080px; margin: 0 auto; padding: 22px 20px 60px; }
+
+  .grid { display: grid; grid-template-columns: 380px 1fr; gap: 22px; align-items: start; }
+  @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 20px;
+  }
+  .card h2 {
+    margin: 0 0 4px; font-size: 1.05rem; letter-spacing: -.1px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card h2 .num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: .8rem; font-weight: 700;
+  }
+  .card .sub { margin: 0 0 16px; color: var(--muted); font-size: .85rem; }
+
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-weight: 600; font-size: .86rem; margin-bottom: 5px; }
+  .field .hint { font-weight: 400; color: var(--muted); font-size: .78rem; }
+  .field-row { display: flex; align-items: stretch; }
+  .field input[type=number] {
+    width: 100%; padding: 10px 12px; font-size: 1rem;
+    border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .field input[type=number]:focus {
+    outline: none; border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .field .suffix {
+    display: inline-flex; align-items: center; padding: 0 12px;
+    background: #f0f3f7; border: 1px solid var(--line); border-left: none;
+    border-radius: 0 8px 8px 0; color: var(--muted); font-size: .9rem; white-space: nowrap;
+  }
+  .field-row input[type=number] { border-radius: 8px 0 0 8px; }
+  .optional-block {
+    border: 1px dashed var(--line); border-radius: 8px; padding: 14px; margin-top: 6px;
+    background: #fafbfd;
+  }
+  .optional-block .legend { font-size: .8rem; color: var(--muted); margin-bottom: 12px; }
+  .err { color: var(--bad); font-size: .82rem; margin-top: 6px; display: none; }
+  .err.show { display: block; }
+
+  /* headline result metrics */
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+  @media (max-width: 560px) { .metrics { grid-template-columns: 1fr; } }
+  .metric {
+    border-radius: 10px; padding: 16px; border: 1px solid var(--line); background: #fff;
+  }
+  .metric .k { font-size: .78rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .metric .v { font-size: 2rem; font-weight: 700; letter-spacing: -1px; margin: 4px 0 2px; }
+  .metric .ci { font-size: .76rem; color: var(--muted); }
+  .metric.pain { background: var(--bad-soft); border-color: #f0c7c2; }
+  .metric.pain .v { color: var(--bad); }
+  .metric.ppv { background: var(--accent-soft); border-color: #c6ddf5; }
+  .metric.ppv .v { color: var(--accent); }
+  .metric.npv { background: var(--good-soft); border-color: #c3e8d6; }
+  .metric.npv .v { color: var(--good); }
+
+  /* 2x2 table */
+  table.matrix { border-collapse: collapse; width: 100%; margin: 6px 0 4px; font-size: .9rem; }
+  table.matrix th, table.matrix td { border: 1px solid var(--line); padding: 10px; text-align: center; }
+  table.matrix th { background: #f5f7fa; font-weight: 600; color: var(--muted); }
+  table.matrix td .cell-label { font-size: .72rem; color: var(--muted); display: block; }
+  table.matrix td .cell-val { font-size: 1.2rem; font-weight: 700; }
+  td.tp { background: var(--good-soft); } td.tp .cell-val { color: var(--good); }
+  td.tn { background: var(--good-soft); } td.tn .cell-val { color: var(--good); }
+  td.fp { background: var(--bad-soft); } td.fp .cell-val { color: var(--bad); }
+  td.fn { background: var(--warn-soft); } td.fn .cell-val { color: var(--warn); }
+  .matrix-cap { font-size: .8rem; color: var(--muted); margin-top: 4px; }
+
+  .interp {
+    background: var(--accent-soft); border-left: 4px solid var(--accent);
+    border-radius: 8px; padding: 14px 16px; margin-top: 18px; font-size: .92rem;
+  }
+  .interp strong { color: var(--accent); }
+  .interp ul { margin: 8px 0 0; padding-left: 20px; }
+  .interp li { margin: 4px 0; }
+
+  /* sensitivity table */
+  table.sens { border-collapse: collapse; width: 100%; font-size: .88rem; margin-top: 6px; }
+  table.sens th, table.sens td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); }
+  table.sens th:first-child, table.sens td:first-child { text-align: left; }
+  table.sens th { color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; }
+  table.sens tr.current { background: var(--accent-soft); font-weight: 700; }
+  table.sens tr.current td:first-child::after { content: " ◀ entered"; color: var(--accent); font-size: .72rem; font-weight: 600; }
+
+  .chart-wrap { margin-top: 8px; }
+  svg .axis { stroke: var(--line); stroke-width: 1; }
+  svg .tick-label { fill: var(--muted); font-size: 10px; }
+  svg .curve { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+  svg .marker { fill: var(--bad); }
+  svg .marker-line { stroke: var(--bad); stroke-width: 1; stroke-dasharray: 3 3; }
+  svg .axis-title { fill: var(--muted); font-size: 11px; }
+
+  .auc-badge { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: .82rem; font-weight: 600; }
+
+  details.formulas { margin-top: 22px; }
+  details.formulas summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+  details.formulas .body { margin-top: 12px; font-size: .9rem; color: var(--ink); }
+  details.formulas code { background: #f0f3f7; padding: 2px 6px; border-radius: 4px; font-size: .88em; }
+  .formula-eq { background: #f7f9fb; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 8px 0; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: .85rem; overflow-x: auto; }
+
+  .disclaimer { margin-top: 26px; font-size: .8rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; }
+  .reflist { margin: 10px 0 0; padding-left: 20px; font-size: .88rem; }
+  .reflist li { margin: 8px 0; }
+  .reflist a { color: var(--accent); text-decoration: none; }
+  .reflist a:hover { text-decoration: underline; }
+  .attrib-note { margin-top: 12px; font-size: .82rem; color: var(--muted); font-style: italic; }
+  .section-gap { margin-top: 22px; }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .pill { background: #f0f3f7; border-radius: 20px; padding: 4px 12px; font-size: .82rem; color: var(--muted); }
+  .pill b { color: var(--ink); }
+</style>
+</head>
+<body>
+<header class="page">
+  <div class="wrap">
+    <h1>Pain Index Calculator</h1>
+    <p>Translate a diagnostic AI model's published sensitivity and specificity into what actually matters at the bedside:
+       its <strong>positive / negative predictive value</strong> and the <strong>pain index</strong> — the number of
+       false-positive results for every true positive, at the incidence you expect in <em>your</em> clinical population.</p>
+  </div>
+</header>
+
+<main>
+  <div class="grid">
+    <!-- ============ INPUTS ============ -->
+    <section class="card" aria-label="Inputs">
+      <h2><span class="num">1</span> Inputs</h2>
+      <p class="sub">Enter what the model's documentation reports, plus your estimate of disease incidence in the setting where it will be used.</p>
+
+      <div class="field">
+        <label for="sens">Sensitivity <span class="hint">— true-positive rate</span></label>
+        <div class="field-row">
+          <input type="number" id="sens" min="0" max="100" step="0.1" value="90">
+          <span class="suffix">%</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="spec">Specificity <span class="hint">— true-negative rate</span></label>
+        <div class="field-row">
+          <input type="number" id="spec" min="0" max="100" step="0.1" value="90">
+          <span class="suffix">%</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="prev">Estimated incidence of true-positive cases <span class="hint">— prevalence in your clinical population</span></label>
+        <div class="field-row">
+          <input type="number" id="prev" min="0" max="100" step="0.01" value="1">
+          <span class="suffix">%</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="cohort">Illustrative cohort size <span class="hint">— for the 2×2 table</span></label>
+        <div class="field-row">
+          <input type="number" id="cohort" min="1" step="1" value="10000">
+          <span class="suffix">patients</span>
+        </div>
+      </div>
+
+      <div class="optional-block">
+        <div class="legend"><strong>Optional</strong> — if the paper reports the test-set sizes, add them for approximate 95% confidence intervals.</div>
+        <div class="field">
+          <label for="nTotal">Total cases in test set</label>
+          <div class="field-row">
+            <input type="number" id="nTotal" min="0" step="1" placeholder="e.g. 1200">
+            <span class="suffix">cases</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="nPos">True-positive (diseased) cases in test set</label>
+          <div class="field-row">
+            <input type="number" id="nPos" min="0" step="1" placeholder="e.g. 200">
+            <span class="suffix">cases</span>
+          </div>
+          <div class="err" id="errPos">Diseased cases cannot exceed total cases.</div>
+        </div>
+      </div>
+
+      <div class="optional-block">
+        <div class="legend"><strong>Optional</strong> — AUC of the ROC curve, for reference.</div>
+        <div class="field" style="margin-bottom:0;">
+          <label for="auc">Area under ROC curve (AUC)</label>
+          <div class="field-row">
+            <input type="number" id="auc" min="0" max="1" step="0.001" placeholder="e.g. 0.95">
+          </div>
+          <div id="aucNote" style="margin-top:8px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ RESULTS ============ -->
+    <section class="card" aria-label="Results">
+      <h2><span class="num">2</span> Predictive value in your population</h2>
+      <p class="sub" id="resultSub"></p>
+
+      <div class="metrics">
+        <div class="metric ppv">
+          <div class="k">Positive predictive value</div>
+          <div class="v" id="ppvVal">—</div>
+          <div class="ci" id="ppvCi"></div>
+        </div>
+        <div class="metric npv">
+          <div class="k">Negative predictive value</div>
+          <div class="v" id="npvVal">—</div>
+          <div class="ci" id="npvCi"></div>
+        </div>
+        <div class="metric pain">
+          <div class="k">Pain index (FP : TP)</div>
+          <div class="v" id="painVal">—</div>
+          <div class="ci" id="painCi"></div>
+        </div>
+      </div>
+
+      <h3 style="margin:0 0 4px; font-size:.95rem;">Expected results per cohort</h3>
+      <table class="matrix">
+        <thead>
+          <tr>
+            <th rowspan="2" style="background:#fff; border:none;"></th>
+            <th colspan="2">Truth</th>
+          </tr>
+          <tr>
+            <th>Disease present</th>
+            <th>Disease absent</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>AI positive</th>
+            <td class="tp"><span class="cell-label">True positive</span><span class="cell-val" id="cTP">—</span></td>
+            <td class="fp"><span class="cell-label">False positive</span><span class="cell-val" id="cFP">—</span></td>
+          </tr>
+          <tr>
+            <th>AI negative</th>
+            <td class="fn"><span class="cell-label">False negative</span><span class="cell-val" id="cFN">—</span></td>
+            <td class="tn"><span class="cell-label">True negative</span><span class="cell-val" id="cTN">—</span></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="matrix-cap" id="matrixCap"></div>
+
+      <div class="interp" id="interp"></div>
+    </section>
+  </div>
+
+  <!-- ============ SENSITIVITY ANALYSIS ============ -->
+  <section class="card section-gap" aria-label="Sensitivity analysis">
+    <h2><span class="num">3</span> How the result moves with incidence</h2>
+    <p class="sub">Incidence is usually the most uncertain — and most setting-specific — input. The pain index can swing enormously across plausible prevalences, so it is worth seeing the whole picture rather than a single point estimate.</p>
+
+    <div class="grid" style="grid-template-columns: 1fr 1fr;">
+      <div>
+        <table class="sens" id="sensTable">
+          <thead>
+            <tr><th>Incidence</th><th>PPV</th><th>NPV</th><th>Pain index</th></tr>
+          </thead>
+          <tbody id="sensBody"></tbody>
+        </table>
+      </div>
+      <div class="chart-wrap">
+        <svg id="chart" viewBox="0 0 460 300" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="PPV versus incidence curve"></svg>
+      </div>
+    </div>
+  </section>
+
+  <details class="formulas">
+    <summary>Definitions &amp; formulas</summary>
+    <div class="body">
+      <p>For a population with prevalence (incidence) <code>p</code>, a test with sensitivity <code>Se</code> and specificity <code>Sp</code> produces, per person:</p>
+      <div class="formula-eq">TP = p · Se      FN = p · (1 − Se)
+FP = (1 − p) · (1 − Sp)      TN = (1 − p) · Sp</div>
+      <div class="formula-eq">PPV = p·Se / [ p·Se + (1 − p)·(1 − Sp) ]
+NPV = (1 − p)·Sp / [ (1 − p)·Sp + p·(1 − Se) ]</div>
+      <div class="formula-eq">Pain index = FP / TP = (1 − p)(1 − Sp) / [ p · Se ]   ( = (1 − PPV) / PPV )</div>
+      <p><strong>Pain index</strong> is the number of false-positive results a clinician must work up for each true positive the model finds — a direct measure of the downstream burden (anxiety, biopsies, follow-up imaging, cost) of acting on a positive result.</p>
+      <p><strong>Confidence intervals</strong> (shown only when test-set sizes are supplied) use Wilson score intervals for sensitivity (on the diseased cases) and specificity (on the non-diseased cases), then combine the bounds. Incidence is treated as a fixed estimate, so the interval reflects sampling uncertainty in the model's reported performance only, not uncertainty in your prevalence estimate.</p>
+      <p><strong>AUC</strong> summarizes discrimination across <em>all</em> thresholds; PPV, NPV and the pain index describe the single operating point defined by the entered sensitivity/specificity. A high AUC does not rescue a poor pain index at low prevalence.</p>
+    </div>
+  </details>
+
+  <section class="card section-gap" aria-label="References and attribution">
+    <h2 style="font-size:1.05rem;"><span class="num">i</span> References &amp; attribution</h2>
+    <p class="sub" style="max-width:760px;">
+      The <strong>"pain index"</strong> framing — the number of false positives per true positive at the disease
+      incidence of your clinical population — follows the teaching of <strong>Nina Kottler, MD, MS, FSIIM</strong>
+      (Associate Chief Medical Officer, Clinical AI, Radiology Partners; Associate Fellow, Stanford AIMI Center).
+      She has emphasized that positive predictive value falls as prevalence drops, so a model with high sensitivity
+      and specificity can still produce many false positives for each true positive in a low-prevalence setting.
+      The underlying mathematics is the standard relationship between sensitivity, specificity, prevalence, and
+      predictive value (Bayes' theorem).
+    </p>
+    <ul class="reflist">
+      <li>Orenstein BW. "Getting Along With AI." <em>Radiology Today.</em> 2025;26(4):18.
+        <a href="https://www.radiologytoday.net/archive/rt_MAY25p18.shtml" target="_blank" rel="noopener">radiologytoday.net</a>
+        — quotes Dr. Kottler on PPV/NPV and disease prevalence.</li>
+      <li>Kottler N. "Technological Innovation &amp; Considerations for Post Market Performance Monitoring in
+        Radiology." FDA Digital Health Advisory Committee; Nov 21, 2024.
+        <a href="https://www.fda.gov/media/184101/download" target="_blank" rel="noopener">fda.gov (PDF)</a>
+        — primary source on prevalence-dependent post-market predictive value.</li>
+      <li>Nina Kottler — profile, Stanford Center for AI in Medicine &amp; Imaging.
+        <a href="https://aimi.stanford.edu/people/nina-kottler" target="_blank" rel="noopener">aimi.stanford.edu</a></li>
+      <li>"The false positive paradox: Examining real-world clinical predictive performance of FDA-authorized AI
+        devices for radiology using clinical prevalence." medRxiv preprint, 2026.
+        <a href="https://www.medrxiv.org/content/10.64898/2026.03.25.26349197v1.full" target="_blank" rel="noopener">medrxiv.org</a>
+        — on point for false positives vs. true positives at clinical prevalence.</li>
+    </ul>
+    <p class="attrib-note">
+      Note: "pain index" appears to be a verbal coinage from Dr. Kottler's presentations; it was not located as a
+      defined term in a peer-reviewed publication at the time of writing. Attribution is to the concept and framing,
+      not to a specific paper.
+    </p>
+
+    <h3 style="margin:18px 0 4px; font-size:.95rem;">Authorship</h3>
+    <p class="sub" style="max-width:760px; margin-bottom:0;">
+      This tool was written by <strong>Claude</strong> (Anthropic's AI assistant), implementing standard textbook
+      predictive-value mathematics (Bayes' theorem). The concept was suggested by <strong>J. M. Bramble, MD</strong>.
+      It is an educational decision-support aid, not a scientific publication.
+    </p>
+  </section>
+
+  <p class="disclaimer">
+    This is an educational decision-support aid for reasoning about diagnostic test performance. It does not constitute
+    medical advice and does not validate any specific product. Outputs are only as accurate as the inputs; reported
+    sensitivity/specificity from one test population may not transfer to your setting (spectrum effect), and your incidence
+    estimate drives the result. All calculations run locally in your browser — nothing is transmitted.
+  </p>
+  <p class="disclaimer" style="border-top:none; padding-top:0; margin-top:8px;">
+    Written by Claude (Anthropic) &middot; Concept by J. M. Bramble, MD &middot; Standard predictive-value mathematics &middot; Educational use only.
+  </p>
+</main>
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+const ids = ["sens","spec","prev","cohort","nTotal","nPos","auc"];
+
+function num(id){ const v = parseFloat($(id).value); return isNaN(v) ? null : v; }
+
+// ---------- core math ----------
+function rates(p, se, sp){
+  return {
+    tp: p*se,
+    fn: p*(1-se),
+    fp: (1-p)*(1-sp),
+    tn: (1-p)*sp
+  };
+}
+function ppv(p, se, sp){ const d = p*se + (1-p)*(1-sp); return d>0 ? (p*se)/d : NaN; }
+function npv(p, se, sp){ const d = (1-p)*sp + p*(1-se); return d>0 ? ((1-p)*sp)/d : NaN; }
+function painIndex(p, se, sp){ const tp = p*se; return tp>0 ? ((1-p)*(1-sp))/tp : Infinity; }
+
+// Wilson score interval for a proportion
+function wilson(phat, n, z=1.96){
+  if(!n || n<=0) return null;
+  const z2 = z*z;
+  const denom = 1 + z2/n;
+  const center = (phat + z2/(2*n)) / denom;
+  const half = (z/denom) * Math.sqrt(phat*(1-phat)/n + z2/(4*n*n));
+  return { lo: Math.max(0, center-half), hi: Math.min(1, center+half) };
+}
+
+// ---------- formatting ----------
+function pct(x, dp=1){ return isFinite(x) ? (x*100).toFixed(dp)+"%" : "—"; }
+function painFmt(x){
+  if(!isFinite(x)) return "∞";
+  if(x >= 100) return Math.round(x).toLocaleString();
+  return x.toFixed(x<10 ? 2 : 1);
+}
+function intf(x){ return Math.round(x).toLocaleString(); }
+
+// ---------- AUC interpretation ----------
+function aucLabel(a){
+  if(a >= 0.97) return ["Outstanding", "var(--good-soft)", "var(--good)"];
+  if(a >= 0.90) return ["Excellent", "var(--good-soft)", "var(--good)"];
+  if(a >= 0.80) return ["Good", "var(--accent-soft)", "var(--accent)"];
+  if(a >= 0.70) return ["Fair", "var(--warn-soft)", "var(--warn)"];
+  if(a >= 0.60) return ["Poor", "var(--bad-soft)", "var(--bad)"];
+  return ["No better than chance", "var(--bad-soft)", "var(--bad)"];
+}
+
+// ---------- main render ----------
+function update(){
+  const seP = num("sens"), spP = num("spec"), prP = num("prev");
+  const cohort = Math.max(1, num("cohort") || 10000);
+  let nTotal = num("nTotal"), nPos = num("nPos");
+  const aucV = num("auc");
+
+  // validate test-set inputs
+  const errPos = $("errPos");
+  let ciOk = nTotal!==null && nPos!==null && nTotal>0 && nPos>=0;
+  if(nTotal!==null && nPos!==null && nPos>nTotal){ errPos.classList.add("show"); ciOk = false; }
+  else errPos.classList.remove("show");
+
+  if(seP===null || spP===null || prP===null) return;
+
+  const se = Math.min(1, Math.max(0, seP/100));
+  const sp = Math.min(1, Math.max(0, spP/100));
+  const p  = Math.min(1, Math.max(0, prP/100));
+
+  const PPV = ppv(p,se,sp), NPV = npv(p,se,sp), PI = painIndex(p,se,sp);
+  const r = rates(p,se,sp);
+
+  // headline metrics
+  $("ppvVal").textContent = pct(PPV,1);
+  $("npvVal").textContent = pct(NPV,2);
+  $("painVal").textContent = isFinite(PI) ? painFmt(PI)+" : 1" : "∞";
+
+  // confidence intervals
+  let ciNote = "";
+  if(ciOk){
+    const nDis = nPos;                 // sensitivity is measured on diseased cases
+    const nNon = nTotal - nPos;        // specificity is measured on non-diseased cases
+    const seCI = wilson(se, nDis);
+    const spCI = wilson(sp, nNon);
+    if(seCI && spCI){
+      // PPV & NPV increase with both Se and Sp -> combine matching bounds.
+      // Pain index decreases with both -> opposite bounds.
+      const ppvLo = ppv(p, seCI.lo, spCI.lo), ppvHi = ppv(p, seCI.hi, spCI.hi);
+      const npvLo = npv(p, seCI.lo, spCI.lo), npvHi = npv(p, seCI.hi, spCI.hi);
+      const piHi  = painIndex(p, seCI.lo, spCI.lo), piLo = painIndex(p, seCI.hi, spCI.hi);
+      $("ppvCi").textContent = `95% CI ${pct(ppvLo,1)} – ${pct(ppvHi,1)}`;
+      $("npvCi").textContent = `95% CI ${pct(npvLo,2)} – ${pct(npvHi,2)}`;
+      $("painCi").textContent = `95% CI ${painFmt(piLo)} – ${painFmt(piHi)}`;
+      ciNote = ` Sensitivity CI from ${intf(nDis)} diseased and specificity CI from ${intf(nNon)} non-diseased test cases.`;
+    }
+  } else {
+    $("ppvCi").textContent = ""; $("npvCi").textContent = ""; $("painCi").textContent = "";
+  }
+
+  // 2x2 table
+  $("cTP").textContent = intf(r.tp*cohort);
+  $("cFP").textContent = intf(r.fp*cohort);
+  $("cFN").textContent = intf(r.fn*cohort);
+  $("cTN").textContent = intf(r.tn*cohort);
+  const flagged = (r.tp+r.fp)*cohort;
+  $("matrixCap").textContent =
+    `Of ${intf(cohort)} patients, the model flags ${intf(flagged)} as positive — `
+    + `${intf(r.tp*cohort)} truly diseased and ${intf(r.fp*cohort)} false alarms.`;
+
+  $("resultSub").textContent =
+    `At ${(p*100).toFixed(2).replace(/\.?0+$/,"")}% incidence with Se ${(se*100).toFixed(1)}% / Sp ${(sp*100).toFixed(1)}%.` + ciNote;
+
+  // interpretation
+  const fpPerTp = isFinite(PI) ? PI : null;
+  let painSentence;
+  if(!isFinite(PI)) painSentence = "With 0% incidence there are no true positives to find — every positive result is a false alarm.";
+  else if(PI < 1) painSentence = `Most positives are correct: about <strong>${painFmt(PI)}</strong> false positive for every true positive (a strong positive result).`;
+  else painSentence = `For every true positive the model finds, a clinician must work up about <strong>${painFmt(PI)}</strong> false positives.`;
+
+  const of100 = isFinite(PPV) ? Math.round(PPV*100) : 0;
+  $("interp").innerHTML =
+    `<strong>What a positive result means here.</strong> `
+    + `When this model flags a patient, the chance the patient is truly diseased is <strong>${pct(PPV,1)}</strong> (the PPV). `
+    + `Put differently: of every 100 positive AI flags, about <strong>${of100}</strong> are real and <strong>${100-of100}</strong> are false alarms.`
+    + `<ul>`
+    + `<li>${painSentence}</li>`
+    + `<li>A negative result is reassuring: <strong>${pct(NPV,2)}</strong> of patients the model clears are truly disease-free (the NPV).</li>`
+    + `<li>The pain index is governed by incidence — the same model is far "noisier" in a low-prevalence screening setting than in a high-prevalence referral setting.</li>`
+    + `</ul>`;
+
+  // AUC badge
+  const aucNote = $("aucNote");
+  if(aucV!==null && aucV>=0 && aucV<=1){
+    const [lab, bg, fg] = aucLabel(aucV);
+    aucNote.innerHTML = `<span class="auc-badge" style="background:${bg};color:${fg};">AUC ${aucV.toFixed(3)} — ${lab}</span>`
+      + `<div class="hint" style="margin-top:6px;">Overall discrimination across all thresholds. Independent of the operating point and of incidence — it does not change the pain index above.</div>`;
+  } else aucNote.innerHTML = "";
+
+  renderSensitivity(p, se, sp);
+  renderChart(p, se, sp);
+}
+
+// ---------- sensitivity analysis table ----------
+function renderSensitivity(pCurrent, se, sp){
+  const anchors = [0.001,0.005,0.01,0.02,0.05,0.10,0.20,0.50];
+  const set = new Set(anchors.map(a=>+a.toFixed(5)));
+  set.add(+pCurrent.toFixed(5));
+  const list = [...set].filter(v=>v>0 && v<=1).sort((a,b)=>a-b);
+
+  const body = $("sensBody");
+  body.innerHTML = list.map(p=>{
+    const isCur = Math.abs(p-pCurrent) < 1e-9;
+    const PI = painIndex(p,se,sp);
+    return `<tr class="${isCur?"current":""}">`
+      + `<td>${(p*100).toFixed(p<0.01?2:(p<0.1?1:0))}%</td>`
+      + `<td>${pct(ppv(p,se,sp),1)}</td>`
+      + `<td>${pct(npv(p,se,sp),2)}</td>`
+      + `<td>${isFinite(PI)?painFmt(PI)+" : 1":"∞"}</td>`
+      + `</tr>`;
+  }).join("");
+}
+
+// ---------- PPV vs incidence chart (log-x) ----------
+function renderChart(pCurrent, se, sp){
+  const W=460, H=300, mL=46, mR=14, mT=14, mB=46;
+  const plotW = W-mL-mR, plotH = H-mT-mB;
+  const logMin = Math.log10(0.001), logMax = Math.log10(0.5);
+  const xOf = p => mL + (Math.log10(Math.min(0.5,Math.max(0.001,p)))-logMin)/(logMax-logMin)*plotW;
+  const yOf = v => mT + (1-v)*plotH;
+
+  // curve points
+  let d = "";
+  const N=80;
+  for(let i=0;i<=N;i++){
+    const lg = logMin + (logMax-logMin)*i/N;
+    const p = Math.pow(10, lg);
+    const v = ppv(p, se, sp);
+    d += (i===0?"M":"L") + xOf(p).toFixed(1) + "," + yOf(v).toFixed(1) + " ";
+  }
+
+  const xticks = [0.001,0.005,0.01,0.02,0.05,0.10,0.20,0.50];
+  const xtickLabels = ["0.1%","0.5%","1%","2%","5%","10%","20%","50%"];
+  const yticks = [0,0.25,0.5,0.75,1];
+
+  let svg = "";
+  // y gridlines + labels
+  yticks.forEach(v=>{
+    const y = yOf(v);
+    svg += `<line class="axis" x1="${mL}" y1="${y.toFixed(1)}" x2="${W-mR}" y2="${y.toFixed(1)}" opacity="0.5"/>`;
+    svg += `<text class="tick-label" x="${mL-6}" y="${(y+3).toFixed(1)}" text-anchor="end">${v*100}%</text>`;
+  });
+  // x ticks
+  xticks.forEach((p,i)=>{
+    const x = xOf(p);
+    svg += `<line class="axis" x1="${x.toFixed(1)}" y1="${mT}" x2="${x.toFixed(1)}" y2="${mT+plotH}" opacity="0.25"/>`;
+    svg += `<text class="tick-label" x="${x.toFixed(1)}" y="${mT+plotH+14}" text-anchor="middle">${xtickLabels[i]}</text>`;
+  });
+  // axes
+  svg += `<line class="axis" x1="${mL}" y1="${mT+plotH}" x2="${W-mR}" y2="${mT+plotH}"/>`;
+  svg += `<line class="axis" x1="${mL}" y1="${mT}" x2="${mL}" y2="${mT+plotH}"/>`;
+  // curve
+  svg += `<path class="curve" d="${d.trim()}"/>`;
+  // marker for current prevalence
+  const mx = xOf(pCurrent), my = yOf(ppv(pCurrent,se,sp));
+  svg += `<line class="marker-line" x1="${mx.toFixed(1)}" y1="${mT}" x2="${mx.toFixed(1)}" y2="${(mT+plotH).toFixed(1)}"/>`;
+  svg += `<circle class="marker" cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="4.5"/>`;
+  // titles
+  svg += `<text class="axis-title" x="${mL+plotW/2}" y="${H-6}" text-anchor="middle">Incidence (prevalence), log scale</text>`;
+  svg += `<text class="axis-title" transform="translate(13,${mT+plotH/2}) rotate(-90)" text-anchor="middle">Positive predictive value</text>`;
+
+  $("chart").innerHTML = svg;
+}
+
+ids.forEach(id => $(id).addEventListener("input", update));
+update();
+</script>
+</body>
+</html>
